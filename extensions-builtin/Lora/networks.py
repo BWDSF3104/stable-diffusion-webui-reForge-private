@@ -3,6 +3,7 @@ import gradio as gr
 import logging
 import os
 import re
+import threading
 
 import lora_patches
 import functools
@@ -16,9 +17,68 @@ from ldm_patched.modules.utils import load_torch_file
 from ldm_patched.modules.sd import load_lora_for_models
 
 
+_PINNED_LORA_CACHE_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "pinned_lora_cache.txt")
+_pinned_lora_cache = {}
+_pinned_lora_names = set()
+_pinned_lora_list_mtime = None
+_pinned_lora_list_text = None
+_pinned_lora_lock = threading.Lock()
+
+
+def _lora_stem(filename):
+    return os.path.splitext(os.path.basename(filename))[0].lower()
+
+
+def _refresh_pinned_lora_names():
+    global _pinned_lora_names, _pinned_lora_list_mtime, _pinned_lora_list_text
+    text = getattr(shared.opts, "pinned_lora_cache_list", None)
+    if text is not None:
+        if text == _pinned_lora_list_text:
+            return
+        names = set()
+        for line in str(text).splitlines():
+            line = line.strip()
+            if line and not line.startswith("#"):
+                names.add(_lora_stem(line))
+        _pinned_lora_names = names
+        _pinned_lora_list_text = text
+    else:
+        try:
+            mtime = os.path.getmtime(_PINNED_LORA_CACHE_FILE)
+        except OSError:
+            _pinned_lora_names = set()
+            _pinned_lora_list_mtime = None
+            _pinned_lora_cache.clear()
+            return
+        if mtime == _pinned_lora_list_mtime:
+            return
+        names = set()
+        with open(_PINNED_LORA_CACHE_FILE, encoding="utf-8") as f:
+            for line in f:
+                line = line.strip()
+                if line and not line.startswith("#"):
+                    names.add(_lora_stem(line))
+        _pinned_lora_names = names
+        _pinned_lora_list_mtime = mtime
+    for filename in list(_pinned_lora_cache):
+        if _lora_stem(filename) not in names:
+            del _pinned_lora_cache[filename]
+
+
 @functools.lru_cache(maxsize=5)
-def load_lora_state_dict(filename):
+def _load_lora_state_dict_lru(filename):
     return load_torch_file(filename, safe_load=True)
+
+
+def load_lora_state_dict(filename):
+    with _pinned_lora_lock:
+        _refresh_pinned_lora_names()
+        if _lora_stem(filename) in _pinned_lora_names:
+            if filename not in _pinned_lora_cache:
+                _pinned_lora_cache[filename] = load_torch_file(filename, safe_load=True)
+                print(f"[LORA] Pinned cache loaded: {os.path.basename(filename)} ({len(_pinned_lora_cache)} pinned)")
+            return _pinned_lora_cache[filename]
+    return _load_lora_state_dict_lru(filename)
 
 
 def convert_diffusers_name_to_compvis(key, is_sd2):
