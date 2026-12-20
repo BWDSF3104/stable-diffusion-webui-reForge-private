@@ -1418,7 +1418,7 @@ if opts.sd_processing == "reForge OG":
 
                 image_conditioning = self.img2img_image_conditioning(decoded_samples, samples)
 
-            shared.state.nextjob()
+            shared.state.nextjob(before_hires_fix=True)
 
             samples = samples[:, :, self.truncate_y//2:samples.shape[2]-(self.truncate_y+1)//2, self.truncate_x//2:samples.shape[3]-(self.truncate_x+1)//2]
 
@@ -3265,7 +3265,7 @@ elif opts.sd_processing == "reForge A1111":
 
                 image_conditioning = self.img2img_image_conditioning(decoded_samples, samples)
 
-            shared.state.nextjob()
+            shared.state.nextjob(before_hires_fix=True)
 
             samples = samples[:, :, self.truncate_y//2:samples.shape[2]-(self.truncate_y+1)//2, self.truncate_x//2:samples.shape[3]-(self.truncate_x+1)//2]
 

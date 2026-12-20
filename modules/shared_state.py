@@ -86,8 +86,9 @@ class State:
         self.stopping_generation = True
         log.info("Received stop generating request")
 
-    def nextjob(self):
-        if shared.opts.live_previews_enable and shared.opts.show_progress_every_n_steps == -1:
+    def nextjob(self, before_hires_fix=False):
+        skip_preview = before_hires_fix and getattr(shared.opts, "live_preview_skip_before_hires_fix", True)
+        if not skip_preview and shared.opts.live_previews_enable and shared.opts.show_progress_every_n_steps == -1:
             self.do_set_current_image()
 
         self.job_no += 1
