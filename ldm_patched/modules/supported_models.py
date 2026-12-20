@@ -219,6 +219,13 @@ class SDXL(supported_models_base.BASE):
 
         state_dict = utils.state_dict_key_replace(state_dict, keys_to_replace)
         state_dict = utils.clip_text_transformers_convert(state_dict, "clip_g.", "clip_g.transformer.")
+        # Forge SDXL CLIP keeps text_projection as a direct parameter
+        # (clip_g.text_projection, applied as pooled @ text_projection),
+        # not transformer.text_projection.weight. Convert back so the
+        # checkpoint matrix is actually loaded instead of dropped.
+        tp_weight = "clip_g.transformer.text_projection.weight"
+        if tp_weight in state_dict:
+            state_dict["clip_g.text_projection"] = state_dict.pop(tp_weight).transpose(0, 1).contiguous()
         return state_dict
 
     def process_clip_state_dict_for_saving(self, state_dict):

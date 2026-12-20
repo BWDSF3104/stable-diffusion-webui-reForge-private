@@ -118,8 +118,16 @@ class CLIP_SD_XL_G(FrozenCLIPEmbedderWithCustomWords):
             z = outputs.hidden_states[self.wrapped.layer_idx] if hasattr(outputs, 'hidden_states') else outputs[1]
 
         pooled_output = outputs.pooler_output if hasattr(outputs, 'pooler_output') else outputs[2]
-        text_projection = self.wrapped.text_projection
-        pooled_output = pooled_output.float().to(text_projection.device) @ text_projection.float()
+        # Fetch the current parameter each time: LoRA patching replaces
+        # clip_g.text_projection with a new Parameter, so the reference
+        # captured on the wrapped embedder at load time goes stale.
+        if getattr(opts, 'sdxl_load_text_projection', True):
+            try:
+                text_projection = sd_models.model_data.sd_model.forge_objects.clip.cond_stage_model.clip_g.text_projection
+            except Exception:
+                text_projection = self.wrapped.text_projection
+            pooled_output = pooled_output.float().to(text_projection.device) @ text_projection.float()
+        # else: legacy behavior, pooled output passes through unprojected
         z.pooled = pooled_output
         return z
     

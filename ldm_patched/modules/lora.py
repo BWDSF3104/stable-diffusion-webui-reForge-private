@@ -243,6 +243,13 @@ def model_lora_keys_clip(model, key_map={}):
     if k in sdk:
         key_map["lora_te1_text_projection"] = k #OneTrainer SD3 lora, not necessary but omits warning
 
+    # Forge SDXL CLIP keeps text_projection as a direct parameter
+    # (clip_g.text_projection), not transformer.text_projection.weight.
+    if "clip_g.text_projection" in sdk:
+        key_map["lora_te2_text_projection"] = "clip_g.text_projection"
+    if "clip_l.text_projection" in sdk:
+        key_map["lora_te1_text_projection"] = "clip_l.text_projection"
+
     return key_map
 
 def model_lora_keys_unet(model, key_map={}):

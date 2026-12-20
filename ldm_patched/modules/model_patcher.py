@@ -315,11 +315,14 @@ class ModelPatcher:
 
         if key not in self.backup:
             self.backup[key] = collections.namedtuple('Dimension', ['weight', 'inplace_update'])(weight.to(device=self.offload_device, copy=inplace_update), inplace_update)
+            base_weight = weight
+        else:
+            base_weight = self.backup[key].weight
 
         if device_to is not None:
-            temp_weight = ldm_patched.modules.model_management.cast_to_device(weight, device_to, torch.float32, copy=True)
+            temp_weight = ldm_patched.modules.model_management.cast_to_device(base_weight, device_to, torch.float32, copy=True)
         else:
-            temp_weight = weight.to(torch.float32, copy=True)
+            temp_weight = base_weight.to(torch.float32, copy=True)
         out_weight = self.calculate_weight(self.patches[key], temp_weight, key)
         out_weight = ldm_patched.float.stochastic_rounding(out_weight, weight.dtype)
         if inplace_update:
@@ -380,12 +383,25 @@ class ModelPatcher:
             param = list(m.parameters())
             if len(param) > 0:
                 weight = param[0]
-                if weight.device == device_to:
+                if weight.device == device_to and weight_key not in self.patches and bias_key not in self.patches:
                     continue
 
             self.patch_weight_to_device(weight_key, device_to=device_to)
             self.patch_weight_to_device(bias_key, device_to=device_to)
             logging.debug("lowvram: loaded module regularly {} {}".format(n, m))
+
+        # Patch direct parameters that are not module weight/bias
+        # (e.g. clip_g.text_projection), which the loop above never visits.
+        module_param_keys = set()
+        for n, m in self.model.named_modules():
+            if hasattr(m, "weight"):
+                module_param_keys.add("{}.weight".format(n))
+            if hasattr(m, "bias"):
+                module_param_keys.add("{}.bias".format(n))
+        parameter_keys = {n for n, _ in self.model.named_parameters()}
+        for key in list(self.patches.keys()):
+            if key in parameter_keys and key not in module_param_keys:
+                self.patch_weight_to_device(key, device_to=device_to)
 
         for x in load_completely:
             x[2].to(device_to)

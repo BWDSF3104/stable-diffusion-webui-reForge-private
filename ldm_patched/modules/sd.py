@@ -627,7 +627,7 @@ def load_state_dict_guess_config(sd, output_vae=True, output_clip=True, output_c
                 clip = CLIP(clip_target, embedding_directory=embedding_directory, tokenizer_data=clip_sd, parameters=parameters, model_options=te_model_options)
                 m, u = clip.load_sd(clip_sd, full_model=True)
                 if len(m) > 0:
-                    m_filter = list(filter(lambda a: ".logit_scale" not in a and ".transformer.text_projection.weight" not in a, m))
+                    m_filter = list(filter(lambda a: ".logit_scale" not in a and ".transformer.text_projection.weight" not in a and a not in ("clip_l.text_projection", "clip_l.logit_scale"), m))
                     if len(m_filter) > 0:
                         logging.warning("clip missing: {}".format(m))
                     else:
