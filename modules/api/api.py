@@ -125,7 +125,7 @@ def encode_pil_to_base64(image):
                 image.save(output_bytes, format="WEBP", exif = exif_bytes, quality=opts.jpeg_quality)
 
         else:
-            raise HTTPException(status_code=500, detail="Invalid image format")
+            image.save(output_bytes, format="PNG")
 
         bytes_data = output_bytes.getvalue()
 
@@ -468,8 +468,8 @@ class Api:
             with closing(StableDiffusionProcessingTxt2Img(sd_model=shared.sd_model, **args)) as p:
                 p.is_api = True
                 p.scripts = script_runner
-                p.outpath_grids = opts.outdir_txt2img_grids
-                p.outpath_samples = opts.outdir_txt2img_samples
+                p.outpath_grids = (txt2imgreq.override_settings or {}).get("outdir_txt2img_grids", opts.outdir_txt2img_grids)
+                p.outpath_samples = (txt2imgreq.override_settings or {}).get("outdir_txt2img_samples", opts.outdir_txt2img_samples)
 
                 try:
                     shared.state.begin(job="scripts_txt2img")
@@ -539,8 +539,8 @@ class Api:
                 p.init_images = [decode_base64_to_image(x) for x in init_images]
                 p.is_api = True
                 p.scripts = script_runner
-                p.outpath_grids = opts.outdir_img2img_grids
-                p.outpath_samples = opts.outdir_img2img_samples
+                p.outpath_grids = (img2imgreq.override_settings or {}).get("outdir_img2img_grids", opts.outdir_img2img_grids)
+                p.outpath_samples = (img2imgreq.override_settings or {}).get("outdir_img2img_samples", opts.outdir_img2img_samples)
 
                 try:
                     shared.state.begin(job="scripts_img2img")
